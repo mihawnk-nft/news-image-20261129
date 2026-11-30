@@ -1,36 +1,49 @@
 #!/usr/bin/env python3
-"""news-image-20261129: write the front page of 29 November 2026 to /output/entry.png.
+"""news-image-20261129: deliver the front page of 29 November 2026.
 
-The image is a 1024x1024 PNG drawn at build time (see render.py in the
-build directory): a newspaper front page, "THE WORLD IN ONE DAY", summing
-up Sunday 29 November 2026 in 20 stories -- 3 big illustrated stories,
-10 small illustrated cards, a numbered world map, a 7-item list, and a
-DATE CHECK box naming the 28 November and earlier stories deliberately
-left out. Every story carries its source; every illustration is drawn in
-code. This program only copies the PNG the repository holds, so it needs
-no network and writes identical bytes on every run.
+The entry image is drawn at build time (see render.py, kept in the
+build directory) and shipped in this repository as entry.png: a
+1024x1024 newspaper front page, "THE WORLD IN ONE DAY", summing up
+Sunday 29 November 2026 in 20 stories -- three big illustrated
+stories, ten small cards, a numbered world map, seven more stories,
+and a DATE CHECK box naming the 28 November and earlier stories that
+were deliberately left out. Every story carries its source, and every
+illustration is drawn in code.
+
+This program does the one thing the graded run needs: copy that PNG
+into the output directory. Standard library only, no network, and the
+same bytes on every run. Before it exits it checks the copy really is
+a PNG and fits the competition's 1 MiB cap, so a broken copy fails
+loudly instead of reaching the judge.
 """
+
 import os
 import shutil
+import sys
+from pathlib import Path
 
-MAX_BYTES = 1048576
+MAX_BYTES = 1_048_576
+PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 
 
-def main():
-    out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
-    os.makedirs(out_dir, exist_ok=True)
-    here = os.path.dirname(os.path.abspath(__file__))
-    src = os.path.join(here, "entry.png")
-    dst = os.path.join(out_dir, "entry.png")
+def copy_entry(src: Path, dst: Path) -> None:
+    """Copy the shipped PNG to the output path, then validate the copy."""
     shutil.copyfile(src, dst)
-    with open(dst, "rb") as fh:
-        magic = fh.read(8)
-    if magic != b"\x89PNG\r\n\x1a\n":
-        os.remove(dst)
-        raise SystemExit("entry.png is not a PNG file")
-    if os.path.getsize(dst) > MAX_BYTES:
-        os.remove(dst)
-        raise SystemExit("entry.png is larger than 1 MiB")
+    with dst.open("rb") as fh:
+        if fh.read(len(PNG_MAGIC)) != PNG_MAGIC:
+            dst.unlink()
+            sys.exit("entry.png is not a PNG file")
+    size = dst.stat().st_size
+    if size > MAX_BYTES:
+        dst.unlink()
+        sys.exit(f"entry.png is {size} bytes, larger than 1 MiB")
+
+
+def main() -> None:
+    out_dir = Path(os.environ.get("MAKEFUN_OUTPUT_DIR", "/output"))
+    out_dir.mkdir(parents=True, exist_ok=True)
+    here = Path(__file__).resolve().parent
+    copy_entry(here / "entry.png", out_dir / "entry.png")
 
 
 if __name__ == "__main__":
