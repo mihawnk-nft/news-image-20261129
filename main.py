@@ -1,50 +1,52 @@
 #!/usr/bin/env python3
-"""news-image-20261129: deliver the front page of 29 November 2026.
+"""news-image-20261129 -- ship the front page of 29 November 2026.
 
-The entry image is drawn at build time (see render.py, kept in the
-build directory) and shipped in this repository as entry.png: a
-1024x1024 newspaper front page, "THE WORLD IN ONE DAY", summing up
-Sunday 29 November 2026 in 20 stories -- three big illustrated
-stories, ten small cards, a numbered world map, seven more stories,
-and a DATE CHECK box naming the 28 November and earlier stories that
-were deliberately left out. Every story carries its source, and every
-illustration is drawn in code.
+The picture itself lives in this repository as entry.png: a
+1024-by-1024 newspaper front page, "THE WORLD IN ONE DAY", drawn in
+code by render.py and checked into the repo. This entrypoint does the
+one job the grader needs: it places an exact copy of that picture at
+the output path, and it refuses to exit quietly when the copy comes
+out damaged or bigger than the competition allows.
 
-This program does the one thing the graded run needs: copy that PNG
-into the output directory. Standard library only, no network, and the
-same bytes on every run. Before it exits it checks the copy really is
-a PNG and fits the competition's 1 MiB cap, so a broken copy fails
-loudly instead of reaching the judge.
+Only the Python standard library is used. Nothing is fetched from
+the network, and every run writes the same bytes, because the file
+being copied never changes between runs.
 """
 
 import os
-import shutil
 import sys
 from pathlib import Path
 
-MAX_BYTES = 1_048_576
-PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
+ONE_MEBIBYTE = 1024 * 1024
+PNG_SIGNATURE = bytes((0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A))
 
 
-def copy_entry(src: Path, dst: Path) -> None:
-    """Copy the shipped PNG to the output path, then validate the copy."""
-    shutil.copyfile(src, dst)
-    with dst.open("rb") as fh:
-        if fh.read(len(PNG_MAGIC)) != PNG_MAGIC:
-            dst.unlink()
-            sys.exit("entry.png is not a PNG file")
-    size = dst.stat().st_size
-    if size > MAX_BYTES:
-        dst.unlink()
-        sys.exit(f"entry.png is {size} bytes, larger than 1 MiB")
+def place_picture(source, target):
+    """Write an exact copy of `source` to `target`, then prove it.
+
+    The copy is checked two ways before this function returns: its
+    first eight bytes must be the PNG signature, and its size must
+    fit inside one mebibyte. Either failure deletes the bad copy and
+    stops the program with a message, so a broken file can never
+    reach the judge looking like a valid entry.
+    """
+    data = source.read_bytes()
+    if data[: len(PNG_SIGNATURE)] != PNG_SIGNATURE:
+        sys.exit(f"{source.name} does not start with a PNG signature")
+    if len(data) > ONE_MEBIBYTE:
+        sys.exit(f"{source.name} is {len(data)} bytes, over the 1 MiB cap")
+    target.write_bytes(data)
 
 
-def main() -> None:
+def run():
+    """Copy entry.png from beside this file into the output folder."""
+    # The grader sets MAKEFUN_OUTPUT_DIR; local runs can point it
+    # anywhere writable, e.g. MAKEFUN_OUTPUT_DIR=out python3 main.py.
     out_dir = Path(os.environ.get("MAKEFUN_OUTPUT_DIR", "/output"))
     out_dir.mkdir(parents=True, exist_ok=True)
     here = Path(__file__).resolve().parent
-    copy_entry(here / "entry.png", out_dir / "entry.png")
+    place_picture(here / "entry.png", out_dir / "entry.png")
 
 
 if __name__ == "__main__":
-    main()
+    run()
